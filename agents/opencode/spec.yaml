@@ -40,20 +40,6 @@ capabilities:
           - api.github.com:443
           - ssh.github.com:443
 
-  - type: com.docker.sandbox/credential@1
-    optional: true
-    description: Anthropic credentials for OpenCode
-    config:
-      service: anthropic
-      phase: runtime
-      apiKey:
-        name: ANTHROPIC_API_KEY
-        proxyManaged: true
-        inject:
-          - domain: api.anthropic.com
-            header: x-api-key
-            format: "%s"
-
   - type: com.docker.sandbox/lifecycle@1
     config:
       install:
