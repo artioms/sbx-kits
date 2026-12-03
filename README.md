@@ -7,7 +7,7 @@ Reusable, composable Docker Sandbox kits. Each kit has one responsibility and ca
 | Kit | Responsibility |
 | --- | --- |
 | [`runtimes/node/`](./runtimes/node/) | Node.js 22, 24, or 26 LTS runtime, selected with a kit argument |
-| [`tools/terminal/`](./tools/terminal/) | Common terminal utilities: less, jq, ripgrep, and fd |
+| [`tools/terminal/`](./tools/terminal/) | Common terminal utilities: less and fd |
 | [`agents/pi/`](./agents/pi/) | Pi coding agent CLI and agent-specific configuration |
 | [`agents/opencode/`](./agents/opencode/) | OpenCode coding agent CLI and agent-specific configuration |
 | [`agents/claude/`](./agents/claude/) | Claude Code agent CLI and agent-specific configuration |

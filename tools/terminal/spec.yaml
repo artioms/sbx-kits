@@ -8,6 +8,4 @@ version: "1.0.0"
 
 provides:
   - less
-  - jq
-  - ripgrep
   - fd

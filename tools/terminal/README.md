@@ -3,8 +3,6 @@
 A reusable Docker Sandbox mixin providing common terminal utilities:
 
 - `less` — interactive pager, including Git log navigation
-- `jq` — JSON processing
-- `rg` (`ripgrep`) — fast recursive text search
 - `fd` — fast file discovery
 
 ## Compose

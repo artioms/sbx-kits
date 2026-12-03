@@ -10,16 +10,12 @@ RUN set -eux; \
     apt-get install -y --no-install-recommends \
       binutils \
       fd-find \
-      jq \
-      less \
-      ripgrep; \
+      less; \
     rm -rf /var/lib/apt/lists/*
 
 RUN set -eux; \
     mkdir -p /out/opt/tools/bin /out/opt/tools/lib /out/usr/local/bin; \
     install -m 0755 /usr/bin/less /out/opt/tools/bin/less; \
-    install -m 0755 /usr/bin/jq /out/opt/tools/bin/jq; \
-    install -m 0755 /usr/bin/rg /out/opt/tools/bin/rg; \
     install -m 0755 /usr/bin/fdfind /out/opt/tools/bin/fd; \
     : > /tmp/tool-libraries; \
     # ldd reports each binary's full recursive dependency tree.
@@ -70,7 +66,7 @@ RUN set -eux; \
     for artifact in /out/opt/tools/bin/* /out/opt/tools/lib/*; do \
       check_symbol_versions "$artifact"; \
     done; \
-    for utility in less jq rg fd; do \
+    for utility in less fd; do \
       printf '#!/bin/sh\nexport LD_LIBRARY_PATH=/opt/tools/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}\nexec /opt/tools/bin/%s "$@"\n' "$utility" \
         > "/out/usr/local/bin/$utility"; \
       chmod 0755 "/out/usr/local/bin/$utility"; \
