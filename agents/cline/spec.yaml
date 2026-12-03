@@ -62,6 +62,11 @@ capabilities:
             mkdir -p /home/agent/.cline/data/settings /home/agent/.cline/rules /home/agent/.agents
             chown -R agent:agent /home/agent/.cline
             chown agent:agent /home/agent/.agents
+            # Cline calls `hostname`, which the shell image does not ship
+            if ! command -v hostname >/dev/null 2>&1; then
+              printf '#!/bin/sh\nexec cat /proc/sys/kernel/hostname\n' > /usr/local/bin/hostname
+              chmod 755 /usr/local/bin/hostname
+            fi
             # The kit pins the version, so keep Cline from updating itself
             echo 'export CLINE_NO_AUTO_UPDATE=1' >> /etc/sandbox-persistent.sh
           description: Prepare Cline configuration directories
