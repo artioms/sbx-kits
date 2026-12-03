@@ -59,8 +59,14 @@ capabilities:
       install:
         - command: |
             set -eu
-            mkdir -p /home/agent/.claude /home/agent/.agents/skills
-            chown -R agent:agent /home/agent/.claude /home/agent/.agents
+            mkdir -p /home/agent/.claude /home/agent/.agents
+            chown -R agent:agent /home/agent/.claude
+            chown agent:agent /home/agent/.agents
+            # Shared skills may be a read-only mount: only own it if we create it
+            if [ ! -d /home/agent/.agents/skills ]; then
+              mkdir /home/agent/.agents/skills
+              chown agent:agent /home/agent/.agents/skills
+            fi
           description: Prepare Claude Code configuration directories
           user: "0"
 
