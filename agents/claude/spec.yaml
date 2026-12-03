@@ -1,0 +1,169 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+kind: mixin
+
+displayName: Claude Code Agent
+author: Artiom Sargesjan
+description: Claude Code agent CLI for Docker Sandbox shell workloads.
+
+sourceUrl: https://github.com/artioms/sbx-kits/agents/claude
+version: "1.0.0"
+
+licenses:
+  - MIT
+
+provides:
+  - claude@2.1.335
+
+args:
+  version:
+    default: "2.1.335"
+    description: Claude Code release to install
+    pattern: '^[0-9]+\.[0-9]+\.[0-9]+$'
+    buildArg: VERSION
+
+  model:
+    default: "opus"
+    description: Default model, as an alias (opus, sonnet, haiku) or full model ID; empty keeps the Claude Code default
+    pattern: '^[A-Za-z0-9._\[\]-]*$'
+    env: CLAUDE_KIT_MODEL
+
+  permissionMode:
+    default: "bypassPermissions"
+    description: Default Claude Code permission mode
+    enum:
+      - default
+      - acceptEdits
+      - plan
+      - bypassPermissions
+    env: CLAUDE_KIT_PERMISSION_MODE
+
+capabilities:
+
+  # Network policy
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      runtime:
+        allow:
+          - api.anthropic.com:443
+          - claude.ai:443
+          - platform.claude.com:443
+          - console.anthropic.com:443
+          - registry.npmjs.org:443
+          - github.com:443
+          - api.github.com:443
+          - ssh.github.com:443
+
+  - type: com.docker.sandbox/lifecycle@1
+    config:
+      install:
+        - command: |
+            set -eu
+            mkdir -p /home/agent/.claude /home/agent/.agents/skills
+            chown -R agent:agent /home/agent/.claude /home/agent/.agents
+          description: Prepare Claude Code configuration directories
+          user: "0"
+
+        - command: |
+            set -eu
+
+            model="${CLAUDE_KIT_MODEL-opus}"
+            mode="${CLAUDE_KIT_PERMISSION_MODE:-bypassPermissions}"
+
+            model_line=""
+            if [ -n "$model" ]; then
+              model_line="\"model\": \"$model\","
+            fi
+
+            # The sandbox proxy injects the real key on requests to
+            # api.anthropic.com; the helper only hands Claude Code the
+            # sentinel so it never prompts to approve or log in.
+            cat > /home/agent/.claude/settings.json <<JSON
+            {
+              "\$schema": "https://json.schemastore.org/claude-code-settings.json",
+              $model_line
+              "apiKeyHelper": "printf '%s' \"\${ANTHROPIC_API_KEY:-proxy-managed}\"",
+              "permissions": {
+                "defaultMode": "$mode"
+              },
+              "env": {
+                "DISABLE_AUTOUPDATER": "1"
+              }
+            }
+            JSON
+
+            # Skip the first-run onboarding wizard
+            if [ ! -f /home/agent/.claude.json ]; then
+              printf '{\n  "hasCompletedOnboarding": true\n}\n' \
+                > /home/agent/.claude.json
+            fi
+
+            # Claude Code reads user skills from ~/.claude/skills;
+            # point it at the shared skills directory.
+            if [ ! -e /home/agent/.claude/skills ]; then
+              ln -s /home/agent/.agents/skills /home/agent/.claude/skills
+            fi
+          description: Configure Claude Code default settings
+          env:
+            - CLAUDE_KIT_MODEL
+            - CLAUDE_KIT_PERMISSION_MODE
+          user: agent
+
+  # Shared agent skills
+  - type: com.docker.sandbox/agent-skills@1
+    optional: true
+    config:
+      path: /home/agent/.agents/skills
+
+  # Claude Code agent instructions
+  - type: com.docker.sandbox/agent-context@2
+    optional: true
+    config:
+      directory: /home/agent/.claude
+      filename: CLAUDE.md
+      content: |
+        # Claude Code Agent
+
+        Claude Code is installed at /usr/local/bin/claude.
+
+        ## Usage
+
+        Interactive:
+          claude
+
+        One-shot:
+          claude -p "Your task"
+
+        Continue latest session:
+          claude --continue
+
+        Resume session:
+          claude --resume
+
+        ## Configuration
+
+        Configuration directory:
+          ~/.claude
+
+        Settings:
+          ~/.claude/settings.json
+
+        Shared skills:
+          ~/.agents/skills (linked as ~/.claude/skills)
+
+        Auto-updates are disabled; the version is pinned by the kit.
+
+        ## Authentication
+
+        Authentication is managed by Docker Sandbox.
+
+        ANTHROPIC_API_KEY is a proxy-managed credential,
+        not a real API key. The apiKeyHelper in
+        ~/.claude/settings.json returns it to Claude Code.
+
+        Do not run /login or claude setup-token, and do not
+        overwrite Docker-managed authentication settings.
+
+        ## Security
+
+        Do not print or expose credential sentinels.

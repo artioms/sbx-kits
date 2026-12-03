@@ -1,0 +1,156 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+kind: mixin
+
+displayName: Cline Agent
+author: Artiom Sargesjan
+description: Cline coding agent CLI for Docker Sandbox shell workloads.
+
+sourceUrl: https://github.com/artioms/sbx-kits/agents/cline
+version: "1.0.0"
+
+licenses:
+  - MIT
+
+provides:
+  - cline@3.0.76
+
+args:
+  version:
+    default: "3.0.76"
+    description: Cline CLI release to install
+    pattern: '^[0-9]+\.[0-9]+\.[0-9]+$'
+    buildArg: VERSION
+
+  model:
+    default: "openai/gpt-6-luna"
+    description: Default model as provider/model
+    pattern: '^[A-Za-z0-9._-]+/[A-Za-z0-9._/:-]+$'
+    env: CLINE_KIT_MODEL
+
+  thinkingLevel:
+    default: "medium"
+    description: Default thinking level; empty keeps the provider default
+    enum:
+      - ""
+      - low
+      - medium
+      - high
+      - xhigh
+    env: CLINE_KIT_THINKING_LEVEL
+
+capabilities:
+
+  # Network policy
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      runtime:
+        allow:
+          - api.anthropic.com:443
+          - api.openai.com:443
+          - api.cline.bot:443
+          - registry.npmjs.org:443
+          - github.com:443
+          - api.github.com:443
+          - ssh.github.com:443
+
+  - type: com.docker.sandbox/lifecycle@1
+    config:
+      install:
+        - command: |
+            set -eu
+            mkdir -p /home/agent/.cline/data/settings /home/agent/.cline/rules /home/agent/.agents
+            chown -R agent:agent /home/agent/.cline
+            chown agent:agent /home/agent/.agents
+            # The kit pins the version, so keep Cline from updating itself
+            echo 'export CLINE_NO_AUTO_UPDATE=1' >> /etc/sandbox-persistent.sh
+          description: Prepare Cline configuration directories
+          user: "0"
+
+        - command: |
+            set -eu
+
+            model="${CLINE_KIT_MODEL:-openai/gpt-6-luna}"
+            thinking="${CLINE_KIT_THINKING_LEVEL-medium}"
+
+            provider="${model%%/*}"
+            model="${model#*/}"
+
+            # Cline's id for the OpenAI API is openai-native
+            if [ "$provider" = openai ]; then
+              provider=openai-native
+            fi
+
+            reasoning=""
+            if [ -n "$thinking" ]; then
+              reasoning=", \"reasoning\": { \"effort\": \"$thinking\" }"
+            fi
+
+            # No apiKey: Cline reads the proxy-managed key from the environment
+            cat > /home/agent/.cline/data/settings/providers.json <<JSON
+            {
+              "version": 1,
+              "lastUsedProvider": "$provider",
+              "providers": {
+                "$provider": {
+                  "settings": { "provider": "$provider", "model": "$model"$reasoning },
+                  "updatedAt": "1970-01-01T00:00:00.000Z",
+                  "tokenSource": "manual"
+                }
+              }
+            }
+            JSON
+          description: Configure the Cline default provider and model
+          env:
+            - CLINE_KIT_MODEL
+            - CLINE_KIT_THINKING_LEVEL
+          user: agent
+
+  # Shared agent skills
+  - type: com.docker.sandbox/agent-skills@1
+    optional: true
+    config:
+      path: /home/agent/.agents/skills
+
+  # Cline agent instructions
+  - type: com.docker.sandbox/agent-context@2
+    optional: true
+    config:
+      directory: /home/agent/.cline/rules
+      filename: sandbox.md
+      content: |
+        # Cline Agent
+
+        Cline is installed at /usr/local/bin/cline.
+
+        ## Usage
+
+        Interactive:
+          cline
+
+        One-shot (auto-approves tools):
+          cline "Your task"
+
+        ## Configuration
+
+        Configuration directory:
+          ~/.cline
+
+        Shared skills:
+          ~/.agents/skills
+
+        Auto-updates are disabled; the version is pinned by the kit.
+
+        ## Authentication
+
+        Authentication is managed by Docker Sandbox.
+
+        OPENAI_API_KEY and ANTHROPIC_API_KEY are
+        proxy-managed credentials, not real API keys.
+
+        Do not run `cline auth` or overwrite
+        Docker-managed authentication settings.
+
+        ## Security
+
+        Do not print or expose credential sentinels.

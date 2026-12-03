@@ -10,6 +10,8 @@ Reusable, composable Docker Sandbox kits. Each kit has one responsibility and ca
 | [`tools/terminal/`](./tools/terminal/) | Common terminal utilities: less, jq, ripgrep, and fd |
 | [`agents/pi/`](./agents/pi/) | Pi coding agent CLI and agent-specific configuration |
 | [`agents/opencode/`](./agents/opencode/) | OpenCode coding agent CLI and agent-specific configuration |
+| [`agents/claude/`](./agents/claude/) | Claude Code agent CLI and agent-specific configuration |
+| [`agents/cline/`](./agents/cline/) | Cline agent CLI and agent-specific configuration |
 
 The older [`pi/`](./pi/) workload is retained for now and is planned for removal. Prefer composing the Pi agent mixin with the runtime and tools you need.
 
@@ -56,6 +58,34 @@ sbx run shell \
 ```
 
 See the [OpenCode mixin documentation](./agents/opencode/README.md) for its model argument and usage.
+
+### Claude Code agent
+
+Claude Code is a native executable and needs no Node runtime kit. Compose it with the shared LLM credentials kit:
+
+```bash
+sbx run shell \
+  --name sbx-claude \
+  --kit ./agents/claude \
+  --kit ./credentials/llm \
+  /Users/user/Dev/project
+```
+
+See the [Claude Code mixin documentation](./agents/claude/README.md) for its model and permission mode arguments.
+
+### Cline agent with a Node.js runtime
+
+```bash
+sbx run shell \
+  --name sbx-cline \
+  --kit ./agents/cline \
+  --kit ./runtimes/node \
+  --kit ./credentials/llm \
+  --kit-arg node.version=24 \
+  /Users/user/Dev/project
+```
+
+See the [Cline mixin documentation](./agents/cline/README.md) for its model and thinking level arguments.
 
 ### Node.js runtime only
 
