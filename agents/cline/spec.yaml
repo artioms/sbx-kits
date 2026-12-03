@@ -76,9 +76,13 @@ capabilities:
             provider="${model%%/*}"
             model="${model#*/}"
 
-            # Cline's id for the OpenAI API is openai-native
+            # Use Cline's openai-codex provider for OpenAI: it sends
+            # store=false, which ChatGPT subscription credentials require.
+            # The base URL keeps requests on the proxy-managed API domain.
+            base_url=""
             if [ "$provider" = openai ]; then
-              provider=openai-native
+              provider=openai-codex
+              base_url=', "baseUrl": "https://api.openai.com/v1"'
             fi
 
             reasoning=""
@@ -93,7 +97,7 @@ capabilities:
               "lastUsedProvider": "$provider",
               "providers": {
                 "$provider": {
-                  "settings": { "provider": "$provider", "model": "$model"$reasoning },
+                  "settings": { "provider": "$provider", "model": "$model"$base_url$reasoning },
                   "updatedAt": "1970-01-01T00:00:00.000Z",
                   "tokenSource": "manual"
                 }

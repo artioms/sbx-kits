@@ -21,7 +21,7 @@ The `cline` launcher is a Node.js script. Omit the Node runtime kit only if the 
 | Argument | Default | Purpose |
 | --- | --- | --- |
 | `version` | `3.0.76` | Cline npm package version installed at build time |
-| `model` | `openai/gpt-6-luna` | Default model in `provider/model` form; `openai` maps to Cline's `openai-native` provider |
+| `model` | `openai/gpt-6-luna` | Default model in `provider/model` form; `openai` maps to Cline's `openai-codex` provider on `api.openai.com`, which sends the `store: false` that ChatGPT subscription credentials require |
 | `thinkingLevel` | `medium` | `low`, `medium`, `high`, or `xhigh`; empty keeps the provider default |
 
 The values are written to `~/.cline/data/settings/providers.json`. No API key is stored there: compose with [`credentials/llm`](../../credentials/llm/), which exposes `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` as proxy-managed credentials.
