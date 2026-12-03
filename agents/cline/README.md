@@ -24,6 +24,6 @@ The `cline` launcher is a Node.js script. Omit the Node runtime kit only if the 
 | `model` | `openai/gpt-6-luna` | Default model in `provider/model` form; `openai` maps to Cline's `openai-codex` provider on `api.openai.com`, which sends the `store: false` that ChatGPT subscription credentials require |
 | `thinkingLevel` | `medium` | `low`, `medium`, `high`, or `xhigh`; empty keeps the provider default |
 
-The values are written to `~/.cline/data/settings/providers.json`. No API key is stored there: compose with [`credentials/llm`](../../credentials/llm/), which exposes `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` as proxy-managed credentials.
+The values are written to `~/.cline/data/settings/providers.json`. No real API key is stored there (OpenAI models get the `proxy-managed` placeholder, which keeps the interactive UI from showing its sign-in screen): compose with [`credentials/llm`](../../credentials/llm/), which exposes `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` as proxy-managed credentials.
 
 The mixin disables auto-updates, makes shared skills available at `~/.agents/skills`, and installs its agent instructions at `~/.cline/rules/sandbox.md`.

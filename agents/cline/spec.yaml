@@ -79,10 +79,12 @@ capabilities:
             # Use Cline's openai-codex provider for OpenAI: it sends
             # store=false, which ChatGPT subscription credentials require.
             # The base URL keeps requests on the proxy-managed API domain.
-            base_url=""
+            # The interactive UI shows onboarding unless a key is saved, so
+            # store the placeholder; the proxy swaps in the real credential.
+            openai_settings=""
             if [ "$provider" = openai ]; then
               provider=openai-codex
-              base_url=', "baseUrl": "https://api.openai.com/v1"'
+              openai_settings=', "baseUrl": "https://api.openai.com/v1", "apiKey": "proxy-managed"'
             fi
 
             reasoning=""
@@ -90,14 +92,14 @@ capabilities:
               reasoning=", \"reasoning\": { \"effort\": \"$thinking\" }"
             fi
 
-            # No apiKey: Cline reads the proxy-managed key from the environment
+            # No real key is ever written here
             cat > /home/agent/.cline/data/settings/providers.json <<JSON
             {
               "version": 1,
               "lastUsedProvider": "$provider",
               "providers": {
                 "$provider": {
-                  "settings": { "provider": "$provider", "model": "$model"$base_url$reasoning },
+                  "settings": { "provider": "$provider", "model": "$model"$openai_settings$reasoning },
                   "updatedAt": "1970-01-01T00:00:00.000Z",
                   "tokenSource": "manual"
                 }
