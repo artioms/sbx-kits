@@ -81,14 +81,10 @@ capabilities:
               model_line="\"model\": \"$model\","
             fi
 
-            # The sandbox proxy injects the real key on requests to
-            # api.anthropic.com; the helper only hands Claude Code the
-            # sentinel so it never prompts to approve or log in.
             cat > /home/agent/.claude/settings.json <<JSON
             {
               "\$schema": "https://json.schemastore.org/claude-code-settings.json",
               $model_line
-              "apiKeyHelper": "printf '%s' \"\${ANTHROPIC_API_KEY:-proxy-managed}\"",
               "permissions": {
                 "defaultMode": "$mode"
               },
@@ -98,9 +94,10 @@ capabilities:
             }
             JSON
 
-            # Skip the first-run onboarding wizard
+            # Skip the first-run onboarding wizard and pre-approve the
+            # proxy-managed ANTHROPIC_API_KEY sentinel
             if [ ! -f /home/agent/.claude.json ]; then
-              printf '{\n  "hasCompletedOnboarding": true\n}\n' \
+              printf '{\n  "hasCompletedOnboarding": true,\n  "customApiKeyResponses": { "approved": ["proxy-managed"], "rejected": [] }\n}\n' \
                 > /home/agent/.claude.json
             fi
 
@@ -164,8 +161,8 @@ capabilities:
         Authentication is managed by Docker Sandbox.
 
         ANTHROPIC_API_KEY is a proxy-managed credential,
-        not a real API key. The apiKeyHelper in
-        ~/.claude/settings.json returns it to Claude Code.
+        not a real API key. Do not unset it or add an
+        apiKeyHelper.
 
         Do not run /login or claude setup-token, and do not
         overwrite Docker-managed authentication settings.

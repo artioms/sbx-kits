@@ -26,7 +26,7 @@ The arguments are passed to the sandbox lifecycle and written to `~/.claude/sett
 
 ## Authentication
 
-Compose with the [`credentials/llm`](../../credentials/llm/) kit. It exposes `ANTHROPIC_API_KEY` as a proxy-managed sentinel, and the sandbox proxy injects the real key on requests to `api.anthropic.com`. The settings file configures an `apiKeyHelper` that hands Claude Code the sentinel, so it neither asks to approve the key nor asks you to log in. Never add a real API key to the kit or image.
+Compose with the [`credentials/llm`](../../credentials/llm/) kit. It exposes `ANTHROPIC_API_KEY` as a proxy-managed sentinel, and the sandbox proxy injects the real key on requests to `api.anthropic.com`. The kit pre-approves that sentinel in `~/.claude.json`, so Claude Code neither asks to approve the key nor asks you to log in. Never add a real API key to the kit or image.
 
 ## Other configuration
 
