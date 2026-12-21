@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""Point the installed coding agents at an OpenAI-compatible server on the host.
+
+  local-models sync   write the "local" provider into each installed agent's config
+  local-models list   print the models the server reports
+
+The server is reached at http://host.docker.internal:$LOCAL_MODELS_PORT/v1
+(LOCAL_MODELS_BASE_URL overrides the whole URL). Cline lists the server's
+models itself and OpenCode discovers them; Pi cannot, so `sync` writes the
+list into Pi's models.json, and into OpenCode's config so a first one-shot
+`opencode run` does not wait on discovery. Run `sync` again after loading
+new models.
+"""
+
+import json
+import os
+import shutil
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+PROVIDER = "local"
+# Placeholder key: the sandbox proxy sets the real Authorization header from
+# the host's `local-llm` secret, and servers without a key ignore it. Some
+# clients refuse an empty key, so the agents get this one.
+API_KEY = "local"
+TIMEOUT = 3
+HOME = Path.home()
+OPENCODE_CONFIG = HOME / ".config/opencode/opencode.json"
+CLINE_PROVIDERS = HOME / ".cline/data/settings/providers.json"
+PI_MODELS = HOME / ".pi/agent/models.json"
+PI_SETTINGS = HOME / ".pi/agent/settings.json"
+
+# Model types oMLX (and similar servers) report for models that cannot chat
+NON_CHAT_MARKERS = ("embed", "rerank", "stt", "tts", "audio", "whisper")
+
+
+def base_url():
+    url = os.environ.get("LOCAL_MODELS_BASE_URL")
+    if url:
+        return url.rstrip("/")
+    port = os.environ.get("LOCAL_MODELS_PORT", "8000")
+    return f"http://host.docker.internal:{port}/v1"
+
+
+def fetch_models(url):
+    """Return the server's chat models, or None when it cannot be reached."""
+    request = urllib.request.Request(
+        f"{url}/models", headers={"Authorization": f"Bearer {API_KEY}"}
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+            data = json.load(response).get("data", [])
+    except urllib.error.HTTPError as error:
+        print(f"local-models: {url}/models answered HTTP {error.code}", file=sys.stderr)
+        if error.code == 401:
+            print(
+                "local-models: the server rejected the API key. On the host, run"
+                " `sbx settings set secret.allowPlaintextHTTP localhost` and"
+                " `sbx secret set local-llm`, then recreate the sandbox",
+                file=sys.stderr,
+            )
+        return None
+    except (urllib.error.URLError, OSError, ValueError) as error:
+        print(f"local-models: cannot list models at {url}/models: {error}", file=sys.stderr)
+        return None
+    models = []
+    for item in data:
+        model_id = item.get("id") if isinstance(item, dict) else None
+        if not model_id:
+            continue
+        model_type = str(item.get("model_type") or "").lower()
+        if any(marker in model_type for marker in NON_CHAT_MARKERS):
+            continue
+        models.append(item)
+    return models
+
+
+def load_json(path, default):
+    try:
+        return json.loads(path.read_text())
+    except FileNotFoundError:
+        return default
+    except ValueError:
+        print(f"local-models: {path} is not valid JSON; leaving it unchanged", file=sys.stderr)
+        return None
+
+
+def write_json(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_name(path.name + ".tmp")
+    temp.write_text(json.dumps(data, indent=2) + "\n")
+    temp.replace(path)
+
+
+def installed(command):
+    return shutil.which(command) is not None
+
+
+def context_window(item):
+    value = item.get("max_model_len")
+    return value if isinstance(value, int) and value > 0 else None
+
+
+def sync_opencode(url, models):
+    config = load_json(OPENCODE_CONFIG, {"$schema": "https://opencode.ai/config.json"})
+    if config is None:
+        return
+    provider = config.setdefault("providers", {}).setdefault(PROVIDER, {})
+    provider.update(
+        {
+            "name": "Local",
+            "package": "@opencode/ai/providers/openai-compatible",
+            "discovery": {"format": "openai"},
+        }
+    )
+    provider.setdefault("settings", {}).update({"baseURL": url, "apiKey": API_KEY})
+
+    # Discovery finds models loaded later, but only once the background
+    # service has polled the server: a first `opencode run` after boot would
+    # call a discovered-only model unavailable. Listing them avoids that.
+    if models is not None:
+        listed = {}
+        for item in models:
+            model = {}
+            if context_window(item):
+                model["limit"] = {"context": context_window(item)}
+            listed[item["id"]] = model
+        provider["models"] = listed
+    entries = provider.setdefault("models", {})
+    default = str(config.get("model") or "")
+    if default.startswith(PROVIDER + "/"):
+        entries.setdefault(default[len(PROVIDER) + 1 :], {})
+
+    write_json(OPENCODE_CONFIG, config)
+    print(f"opencode: provider '{PROVIDER}' has {len(entries)} model(s) from {url}, plus discovery")
+
+
+def sync_cline(url, models):
+    config = load_json(CLINE_PROVIDERS, {"version": 1, "providers": {}})
+    if config is None:
+        return
+    entry = config.setdefault("providers", {}).setdefault("openai-compatible", {})
+    settings = entry.setdefault("settings", {})
+    settings.update({"provider": "openai-compatible", "baseUrl": url, "apiKey": API_KEY})
+    if not settings.get("model") and models:
+        settings["model"] = models[0]["id"]
+    entry.setdefault("updatedAt", "1970-01-01T00:00:00.000Z")
+    entry.setdefault("tokenSource", "manual")
+    config.setdefault("lastUsedProvider", "openai-compatible")
+    write_json(CLINE_PROVIDERS, config)
+    print(f"cline: provider 'openai-compatible' lists models from {url}")
+
+
+def pi_model(item):
+    model = {"id": item["id"]}
+    if context_window(item):
+        model["contextWindow"] = context_window(item)
+    if str(item.get("model_type") or "").lower() == "vlm":
+        model["input"] = ["text", "image"]
+    return model
+
+
+def sync_pi(url, models):
+    config = load_json(PI_MODELS, {"$schema": "https://pi.dev/schemas/models.schema.json"})
+    if config is None:
+        return
+    provider = config.setdefault("providers", {}).setdefault(PROVIDER, {})
+    provider.update({"baseUrl": url, "api": "openai-completions", "apiKey": API_KEY})
+    if models is not None:
+        provider["models"] = [pi_model(item) for item in models]
+    entries = provider.setdefault("models", [])
+
+    # Keep the configured default model selectable while the server is down
+    settings = load_json(PI_SETTINGS, {}) or {}
+    default = settings.get("defaultModel")
+    if settings.get("defaultProvider") == PROVIDER and default:
+        if not any(entry.get("id") == default for entry in entries):
+            entries.append({"id": default})
+
+    write_json(PI_MODELS, config)
+    print(f"pi: provider '{PROVIDER}' has {len(entries)} model(s) from {url}")
+
+
+def sync():
+    url = base_url()
+    agents = [name for name in ("opencode", "cline", "pi") if installed(name)]
+    if not agents:
+        print("local-models: no supported agent (opencode, cline, pi) is installed")
+        return 0
+    models = fetch_models(url)
+    if "opencode" in agents:
+        sync_opencode(url, models)
+    if "cline" in agents:
+        sync_cline(url, models)
+    if "pi" in agents:
+        sync_pi(url, models)
+    return 0 if models is not None else 1
+
+
+def list_models():
+    url = base_url()
+    models = fetch_models(url)
+    if models is None:
+        return 1
+    for item in models:
+        print(item["id"])
+    return 0
+
+
+def main(argv):
+    command = argv[1] if len(argv) > 1 else "sync"
+    if command == "sync":
+        return sync()
+    if command in ("list", "ls"):
+        return list_models()
+    print(__doc__.strip())
+    return 0 if command in ("-h", "--help", "help") else 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

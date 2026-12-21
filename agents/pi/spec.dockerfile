@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 FROM docker.io/sbx/shell-docker-image:latest AS build
 
-ARG VERSION=1.5.2
+ARG VERSION=1.10.0
 
 USER root
 
