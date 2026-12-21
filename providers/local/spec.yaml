@@ -1,0 +1,65 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+kind: mixin
+
+displayName: Local Model Provider
+author: Artiom Sargesjan
+description: Connects OpenCode, Cline, and Pi to an OpenAI-compatible model server on the host.
+
+sourceUrl: https://github.com/artioms/sbx-kits/providers/local
+version: "1.0.0"
+
+licenses:
+  - MIT
+
+provides:
+  - local-models
+
+args:
+  port:
+    default: "8000"
+    description: Port of the OpenAI-compatible model server on the host (oMLX defaults to 8000)
+    pattern: '^[0-9]{1,5}$'
+    env: LOCAL_MODELS_PORT
+
+capabilities:
+
+  # The sandbox proxy maps host.docker.internal to the host's localhost
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      runtime:
+        allow:
+          - "localhost:${{ kit.args.port }}"
+          - "host.docker.internal:${{ kit.args.port }}"
+
+  # Optional server API key from the host's `local-llm` service secret
+  # (`sbx secret set local-llm`). Inject-only: the sandbox never sees the key;
+  # the proxy sets the Authorization header on requests to the server. The
+  # server is plain HTTP, so the host also needs
+  # `sbx settings set secret.allowPlaintextHTTP localhost`.
+  - type: com.docker.sandbox/credential@1
+    optional: true
+    description: API key for the local model server
+    config:
+      service: local-llm
+      phase: runtime
+      apiKey:
+        proxyManaged: true
+        inject:
+          - domain: host.docker.internal
+            header: Authorization
+            format: "Bearer %s"
+          - domain: localhost
+            header: Authorization
+            format: "Bearer %s"
+
+  # Runs on every boot, after the agent kits wrote their own configuration.
+  # A server that is down at boot must not stop the sandbox from starting.
+  - type: com.docker.sandbox/lifecycle@1
+    config:
+      startup:
+        - command: local-models sync || true
+          description: Point installed agents at the local model server
+          env:
+            - LOCAL_MODELS_PORT
+          user: agent

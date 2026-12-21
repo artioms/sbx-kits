@@ -92,6 +92,12 @@ capabilities:
               openai_settings=', "baseUrl": "https://api.openai.com/v1", "apiKey": "proxy-managed"'
             fi
 
+            # A local model goes through Cline's openai-compatible provider;
+            # the providers/local kit adds its base URL at startup.
+            if [ "$provider" = local ]; then
+              provider=openai-compatible
+            fi
+
             reasoning=""
             if [ -n "$thinking" ]; then
               reasoning=", \"reasoning\": { \"effort\": \"$thinking\" }"

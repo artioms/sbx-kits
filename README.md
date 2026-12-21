@@ -12,6 +12,7 @@ Reusable, composable Docker Sandbox kits. Each kit has one responsibility and ca
 | [`agents/opencode/`](./agents/opencode/) | OpenCode coding agent CLI and agent-specific configuration |
 | [`agents/claude/`](./agents/claude/) | Claude Code agent CLI and agent-specific configuration |
 | [`agents/cline/`](./agents/cline/) | Cline agent CLI and agent-specific configuration |
+| [`providers/local/`](./providers/local/) | Connects OpenCode, Cline, and Pi to an OpenAI-compatible model server on the host |
 
 The older [`pi/`](./pi/) workload is retained for now and is planned for removal. Prefer composing the Pi agent mixin with the runtime and tools you need.
 
@@ -44,16 +45,14 @@ sbx run shell \
 
 Choose `node.version=22` or `node.version=24` for those LTS lines. Kit arguments are prefixed by kit name when needed to distinguish arguments declared by multiple kits. If the workload already provides Node.js, omit the Node runtime kit and its argument.
 
-### OpenCode agent with a Node.js runtime
+### OpenCode agent
 
-OpenCode is available as a separate agent mixin. Compose it with the Node runtime if the shell workload does not already provide Node.js:
+OpenCode 2 is a standalone executable and needs no Node runtime kit:
 
 ```bash
 sbx run shell \
   --name sbx-opencode \
   --kit ./agents/opencode \
-  --kit ./runtimes/node \
-  --kit-arg node.version=24 \
   /Users/user/Dev/project
 ```
 
@@ -86,6 +85,27 @@ sbx run shell \
 ```
 
 See the [Cline mixin documentation](./agents/cline/README.md) for its model and thinking level arguments.
+
+### Agents on local models
+
+Compose [`providers/local`](./providers/local/) with the agents to use models from an OpenAI-compatible server on the host, such as oMLX. Each agent can run a different model from the same server:
+
+```bash
+sbx run shell \
+  --name sbx-local \
+  --kit ./providers/local \
+  --kit ./agents/opencode \
+  --kit ./agents/cline \
+  --kit ./agents/pi \
+  --kit ./runtimes/node \
+  --kit-arg node.version=24 \
+  --kit-arg local.port=8000 \
+  --kit-arg opencode.model=local/Qwen3.6-35B-A3B-4bit \
+  --kit-arg pi.model=local/gemma-4-27b-it-4bit \
+  /Users/user/Dev/project
+```
+
+The `model` arguments are optional: without them, the agents keep their defaults and you pick a local model inside each agent. See the [local provider documentation](./providers/local/README.md) for how each agent finds the server's models.
 
 ### Node.js runtime only
 
